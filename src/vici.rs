@@ -1,4 +1,4 @@
-use crate::config::Experimental;
+use crate::config::{Experimental, Proposals};
 use crate::error::Error;
 use crate::interface_id::InterfaceIds;
 use futures::TryStreamExt;
@@ -40,9 +40,18 @@ impl Client {
         updown: Option<String>,
         fwmark: Option<String>,
         experimental: &Experimental,
+        proposals: &Proposals,
     ) -> Result<(), Error> {
         let interface_id = self.interface_ids.allocate(&local.id, &remote.id);
-        let conn = Connection::new(local, remote, updown, fwmark, experimental, interface_id);
+        let conn = Connection::new(
+            local,
+            remote,
+            updown,
+            fwmark,
+            experimental,
+            proposals,
+            interface_id,
+        );
         let resp: Status = self
             .client
             .request("load-conn", HashMap::from([(name, conn)]))
@@ -176,7 +185,8 @@ struct Terminate<'a> {
 
 #[derive(Debug, Serialize)]
 struct Child {
-    // esp_proposals
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    esp_proposals: Vec<String>,
     local_ts: Vec<String>,
     remote_ts: Vec<String>,
     updown: String,
@@ -202,7 +212,8 @@ struct Connection {
     remote_addrs: Vec<String>,
     local_port: u16,
     remote_port: u16,
-    // proposals
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    proposals: Vec<String>,
     // dscp
     encap: bool,
     mobike: bool,
@@ -230,6 +241,7 @@ impl Connection {
         updown: Option<String>,
         fwmark: Option<String>,
         experimental: &Experimental,
+        proposals: &Proposals,
         interface_id: u32,
     ) -> Self {
         Self {
@@ -238,6 +250,7 @@ impl Connection {
             remote_addrs: remote.addrs,
             local_port: local.port,
             remote_port: remote.port,
+            proposals: proposals.ike.clone(),
             encap: true,
             mobike: false,
             dpd_delay: 10,
@@ -258,6 +271,7 @@ impl Connection {
             children: HashMap::from([(
                 "default",
                 Child {
+                    esp_proposals: proposals.esp.clone(),
                     local_ts: vec!["0.0.0.0/0".to_string(), "::/0".to_string()],
                     remote_ts: vec!["0.0.0.0/0".to_string(), "::/0".to_string()],
                     updown: updown.unwrap_or_default(),
@@ -299,6 +313,7 @@ mod test {
                     iptfs,
                     ..Experimental::default()
                 },
+                &Proposals::default(),
                 u32::MAX - 2,
             );
             let value = serde_json::to_value(conn).unwrap();
@@ -309,6 +324,8 @@ mod test {
             assert_eq!(child["updown"], "/usr/local/bin/updown");
             assert_eq!(child["set_mark_out"], "123");
             assert_eq!(child["start_action"], "none");
+            assert!(value.get("proposals").is_none());
+            assert!(child.get("esp_proposals").is_none());
         }
     }
 }

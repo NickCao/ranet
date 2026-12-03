@@ -44,6 +44,10 @@ New IKE_SAs use these IDs; existing SAs retain their IDs until re-established.
   ],
   "experimental": {
     "trap": false // set true to install trap policies and skip immediate initiation
+  },
+  "proposals": {
+    "ike": [], // see <conn>.proposals in https://docs.strongswan.org/docs/latest/swanctl/swanctlConf.html
+    "esp": [] // see <child>.esp_proposals
   }
 }
 ```
@@ -53,6 +57,9 @@ immediate initiation. When enabled, ranet loads connections with
 `start_action = trap` and skips immediate initiation. Trap policies and active
 SAs share the stable XFRM interface ID described above. Automatic restart after
 DPD is enabled in both modes.
+
+`proposals` applies to all connections and can be omitted. Empty lists keep
+strongSwan's default proposals.
 
 #### Registry
 
