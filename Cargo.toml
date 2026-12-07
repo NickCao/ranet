@@ -20,6 +20,8 @@ futures = "*"
 const-oid = { version = "*", features = ["db"] }
 x509-cert = "*"
 ed25519-dalek = { version = "*", features = ["pkcs8", "pem"] }
+ml-dsa = { version = "0.1", default-features = false, features = ["alloc", "zeroize"] }
+p384 = { version = "0.14", default-features = false, features = ["arithmetic", "pkcs8"] }
 sha2 = "*"
 base64 = "*"
 

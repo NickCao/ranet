@@ -9,6 +9,24 @@ ranet, acronym for redundant array of networks, forms full mesh IPSec connectivi
 ranet requires strongSwan 6.2.0 or newer with the `vici` plugin enabled. Both
 `up` and `down` check the running daemon's version over VICI before making changes.
 
+#### Authentication keys
+
+For hybrid post-quantum IKEv2 authentication, use an ML-DSA-65 + ECDSA P-384
+composite key. strongSwan needs `compsigs` and implementations of both
+algorithms, for example the `openssl` plugin with OpenSSL 3.5 or newer.
+
+```sh
+umask 077
+pki --gen --type mldsa65+ecdsa384 --outform pem > composite.key.pem
+pki --pub --in composite.key.pem --outform pem > composite.pub.pem
+```
+
+Pass the PKCS#8 private key to ranet with `--key` and replace the corresponding
+organization's `public_key` in the registry with the contents of
+`composite.pub.pem`. Distribute the updated registry to peers that
+authenticate this organization. Existing Ed25519 keys are still accepted
+during the rollout.
+
 #### XFRM interface IDs
 
 Each connection uses the same numeric `if_id_in` and `if_id_out`, derived from

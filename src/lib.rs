@@ -74,13 +74,13 @@ pub async fn reconcile(
         });
     }
 
-    client.load_key(key).await?;
-
-    debug!("loaded private key");
-
     let public_key = key::private_key_to_public(str::from_utf8(key)?)?;
 
     debug!("derived public key");
+
+    client.load_key(key).await?;
+
+    debug!("loaded private key");
 
     let mut desired = HashSet::<String>::default();
 
