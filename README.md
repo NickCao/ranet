@@ -4,6 +4,11 @@
 
 ranet, acronym for redundant array of networks, forms full mesh IPSec connectivity among network participants.
 
+#### Requirements
+
+ranet requires strongSwan 6.2.0 or newer with the `vici` plugin enabled. Both
+`up` and `down` check the running daemon's version over VICI before making changes.
+
 #### XFRM interface IDs
 
 Each connection uses the same numeric `if_id_in` and `if_id_out`, derived from
@@ -30,8 +35,8 @@ New IKE_SAs use these IDs; existing SAs retain their IDs until re-established.
       "address": "1.1.1.1", // ip address or cidr, can be omitted
       "address_family": "ip4", // or ip6
       "port": 13000, // must be identical to charon.port_nat_t
-      "updown": "/usr/local/bin/updown", // script to run on connection changes, see https://docs.strongswan.org/docs/5.9/plugins/updown.html
-      "fwmark": null // see <child>.set_mark_out in https://docs.strongswan.org/docs/5.9/swanctl/swanctlConf.html
+      "updown": "/usr/local/bin/updown", // script to run on connection changes, see https://docs.strongswan.org/docs/latest/plugins/updown.html
+      "fwmark": null // see <child>.set_mark_out in https://docs.strongswan.org/docs/latest/swanctl/swanctlConf.html
     },
     {
       "serial_number": "1",

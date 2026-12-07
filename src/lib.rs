@@ -26,6 +26,8 @@ pub mod error {
         Vici(#[from] rsvici::Error),
         #[error("semver error")]
         Semver(#[from] semver::Error),
+        #[error("unsupported strongSwan version {found} (requires {required})")]
+        UnsupportedStrongSwanVersion { found: String, required: String },
         #[error("protocol error: {0:?}")]
         Protocol(Option<String>),
         #[error("from utf8 error")]
@@ -62,6 +64,15 @@ pub async fn reconcile(
     let mut client = vici::Client::connect(socket).await?;
 
     debug!("connected to vici socket");
+
+    let version = client.version().await?;
+    let required = semver::VersionReq::parse(">=6.2.0")?;
+    if !required.matches(&version) {
+        return Err(error::Error::UnsupportedStrongSwanVersion {
+            found: version.to_string(),
+            required: required.to_string(),
+        });
+    }
 
     client.load_key(key).await?;
 
