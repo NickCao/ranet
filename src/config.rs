@@ -8,6 +8,9 @@ pub struct Config {
     pub endpoints: Vec<Endpoint>,
     #[serde(default)]
     pub experimental: Experimental,
+    /// strongSwan proposals for every connection; empty lists keep the strongSwan defaults.
+    #[serde(default)]
+    pub proposals: Proposals,
 }
 
 #[derive(Debug, Deserialize, Serialize, PartialEq)]
@@ -20,6 +23,17 @@ pub struct Endpoint {
 
     pub updown: Option<String>,
     pub fwmark: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize, PartialEq, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Proposals {
+    /// IKE proposals, e.g. `aes256gcm16-prfsha384-x25519-ke1_mlkem768`.
+    #[serde(default)]
+    pub ike: Vec<String>,
+    /// ESP proposals of the CHILD_SA.
+    #[serde(default)]
+    pub esp: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize, PartialEq, Default)]
