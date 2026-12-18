@@ -8,6 +8,8 @@ ranet, acronym for redundant array of networks, forms full mesh IPSec connectivi
 
 ranet requires strongSwan 6.2.0 or newer with the `vici` plugin enabled. Both
 `up` and `down` check the running daemon's version over VICI before making changes.
+For the default hybrid proposals, check that `swanctl --list-algs` includes
+`ECP_384` and `ML_KEM_1024` (for example via `openssl` with OpenSSL 3.5 or newer).
 
 #### Authentication keys
 
@@ -47,6 +49,10 @@ New IKE_SAs use these IDs; existing SAs retain their IDs until re-established.
 {
   "organization": "acme corp", // unique identifier of a keypair
   "common_name": "some server", // node name, unique within an organization
+  "proposals": {
+    "ike": ["aes256gcm16-prfsha384-ecp384-ke1_mlkem1024", "default"],
+    "esp": ["aes256gcm16-ecp384-ke1_mlkem1024", "default"]
+  },
   "endpoints": [
     {
       "serial_number": "0", // fort distinguishing endpoints, unique within a node
@@ -70,6 +76,20 @@ New IKE_SAs use these IDs; existing SAs retain their IDs until re-established.
   }
 }
 ```
+
+`proposals` applies to every connection. Omitted lists use the defaults shown
+above. Each supplied list replaces its default and must contain at least one
+[strongSwan proposal](https://docs.strongswan.org/docs/latest/config/proposals.html)
+with one proposal per entry, in preference order.
+`ike` controls IKE key exchange. `esp` controls the child SA,
+including independent key exchanges on rekey. The first child created during
+IKE authentication derives its keys from IKE.
+
+The defaults prefer P-384 + ML-KEM-1024. The trailing `"default"` allows
+classical negotiation with existing peers. To require hybrid key exchange
+after upgrading all peers, remove `"default"` from both lists. To use only
+strongSwan's defaults, set both lists to `["default"]`. Re-establish existing
+connections to negotiate the new proposals.
 
 `experimental.trap` applies to all connections and defaults to `false`, keeping
 immediate initiation. When enabled, ranet loads connections with

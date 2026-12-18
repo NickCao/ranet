@@ -1,4 +1,4 @@
-use crate::config::Experimental;
+use crate::config::Config;
 use crate::error::Error;
 use crate::interface_id::InterfaceIds;
 use futures::TryStreamExt;
@@ -39,10 +39,10 @@ impl Client {
         remote: Endpoint,
         updown: Option<String>,
         fwmark: Option<String>,
-        experimental: &Experimental,
+        config: &Config,
     ) -> Result<(), Error> {
         let interface_id = self.interface_ids.allocate(&local.id, &remote.id);
-        let conn = Connection::new(local, remote, updown, fwmark, experimental, interface_id);
+        let conn = Connection::new(local, remote, updown, fwmark, config, interface_id);
         let resp: Status = self
             .client
             .request("load-conn", HashMap::from([(name, conn)]))
@@ -175,8 +175,8 @@ struct Terminate<'a> {
 }
 
 #[derive(Debug, Serialize)]
-struct Child {
-    // esp_proposals
+struct Child<'a> {
+    esp_proposals: &'a [String],
     local_ts: Vec<String>,
     remote_ts: Vec<String>,
     updown: String,
@@ -196,13 +196,13 @@ struct Authentication {
 }
 
 #[derive(Debug, Serialize)]
-struct Connection {
+struct Connection<'a> {
     version: u32,
     local_addrs: Vec<String>,
     remote_addrs: Vec<String>,
     local_port: u16,
     remote_port: u16,
-    // proposals
+    proposals: &'a [String],
     // dscp
     encap: bool,
     mobike: bool,
@@ -213,7 +213,7 @@ struct Connection {
     if_id_out: u32,
     local: Authentication,
     remote: Authentication,
-    children: HashMap<&'static str, Child>,
+    children: HashMap<&'static str, Child<'a>>,
 }
 
 pub struct Endpoint {
@@ -223,21 +223,23 @@ pub struct Endpoint {
     pub pubkey: String,
 }
 
-impl Connection {
+impl<'a> Connection<'a> {
     fn new(
         local: Endpoint,
         remote: Endpoint,
         updown: Option<String>,
         fwmark: Option<String>,
-        experimental: &Experimental,
+        config: &'a Config,
         interface_id: u32,
     ) -> Self {
+        let experimental = &config.experimental;
         Self {
             version: 2,
             local_addrs: local.addrs,
             remote_addrs: remote.addrs,
             local_port: local.port,
             remote_port: remote.port,
+            proposals: &config.proposals.ike,
             encap: true,
             mobike: false,
             dpd_delay: 10,
@@ -258,6 +260,7 @@ impl Connection {
             children: HashMap::from([(
                 "default",
                 Child {
+                    esp_proposals: &config.proposals.esp,
                     local_ts: vec!["0.0.0.0/0".to_string(), "::/0".to_string()],
                     remote_ts: vec!["0.0.0.0/0".to_string(), "::/0".to_string()],
                     updown: updown.unwrap_or_default(),
@@ -280,28 +283,69 @@ impl Connection {
 #[cfg(test)]
 mod test {
     use super::*;
+    use serde_json::{json, Value};
+
+    fn config() -> Value {
+        json!({"organization": "acme", "common_name": "local", "endpoints": []})
+    }
+
+    fn connection(config: Value) -> Value {
+        let config = serde_json::from_value(config).unwrap();
+        let endpoint = |id: &str| Endpoint {
+            id: id.to_owned(),
+            addrs: vec!["192.0.2.1".to_owned()],
+            port: 13000,
+            pubkey: "public-key".to_owned(),
+        };
+        let conn = Connection::new(
+            endpoint("local"),
+            endpoint("remote"),
+            Some("/usr/local/bin/updown".to_owned()),
+            Some("123".to_owned()),
+            &config,
+            u32::MAX - 2,
+        );
+        serde_json::to_value(conn).unwrap()
+    }
+
+    #[test]
+    fn existing_configs_prefer_hybrid_and_keep_default_fallback() {
+        let conn = connection(config());
+        assert_eq!(
+            conn["proposals"],
+            json!(["aes256gcm16-prfsha384-ecp384-ke1_mlkem1024", "default"])
+        );
+        assert_eq!(
+            conn["children"]["default"]["esp_proposals"],
+            json!(["aes256gcm16-ecp384-ke1_mlkem1024", "default"])
+        );
+    }
+
+    #[test]
+    fn configured_proposals_replace_each_list_independently() {
+        let mut cfg = config();
+        let ike = json!(["aes256gcm16-prfsha384-ecp384-ke1_mlkem1024"]);
+        cfg["proposals"] = json!({"ike": ike});
+        let conn = connection(cfg.clone());
+        assert_eq!(conn["proposals"], ike);
+        assert_eq!(
+            conn["children"]["default"]["esp_proposals"],
+            connection(config())["children"]["default"]["esp_proposals"]
+        );
+
+        let esp = json!(["aes256gcm16-ecp384", "aes128gcm16"]);
+        cfg["proposals"]["esp"] = esp.clone();
+        let conn = connection(cfg);
+        assert_eq!(conn["proposals"], ike);
+        assert_eq!(conn["children"]["default"]["esp_proposals"], esp);
+    }
 
     #[test]
     fn serializes_fixed_interface_ids_without_changing_initiation() {
         for iptfs in [false, true] {
-            let endpoint = |id: &str| Endpoint {
-                id: id.to_owned(),
-                addrs: vec!["192.0.2.1".to_owned()],
-                port: 13000,
-                pubkey: "public-key".to_owned(),
-            };
-            let conn = Connection::new(
-                endpoint("local"),
-                endpoint("remote"),
-                Some("/usr/local/bin/updown".to_owned()),
-                Some("123".to_owned()),
-                &Experimental {
-                    iptfs,
-                    ..Experimental::default()
-                },
-                u32::MAX - 2,
-            );
-            let value = serde_json::to_value(conn).unwrap();
+            let mut cfg = config();
+            cfg["experimental"] = json!({"iptfs": iptfs});
+            let value = connection(cfg);
             assert_eq!(value["if_id_in"], u32::MAX - 2);
             assert_eq!(value["if_id_out"], u32::MAX - 2);
             let child = &value["children"]["default"];

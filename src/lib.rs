@@ -155,7 +155,7 @@ pub async fn reconcile(
                             },
                             local.updown.clone(),
                             local.fwmark.clone(),
-                            &config.experimental,
+                            config,
                         )
                         .await;
 
